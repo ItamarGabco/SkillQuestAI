@@ -43,7 +43,7 @@ app.use((error, req, res, next) => {
     });
   }
 
-  console.error("Express API error:", error);
+  console.error("Express API error", { name: error.name, code: Number(error.code) || undefined });
 
   res.status(500).json({
     error: "אירעה שגיאה בשרת",
@@ -55,7 +55,7 @@ async function startServer() {
     throw new Error("Missing MONGODB_URI or AUTH_SECRET");
   }
 
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 8000 });
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`SkillQuestAI API listening on port ${PORT}`);
@@ -63,6 +63,6 @@ async function startServer() {
 }
 
 startServer().catch((error) => {
-  console.error("Failed to start Express API:", error);
+  console.error("Failed to start Express API", { name: error.name, code: Number(error.code) || undefined });
   process.exit(1);
 });

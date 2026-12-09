@@ -80,6 +80,8 @@ const skillSchema = new mongoose.Schema(
       maxLength: 80,
     },
 
+    nameKey: String,
+
     category: {
       type: String,
       trim: true,
@@ -153,5 +155,7 @@ skillSchema.index(
     unique: true,
   },
 );
+
+skillSchema.index({ userId: 1, nameKey: 1 }, { unique: true, partialFilterExpression: { nameKey: { $type: 'string' } } });
 
 export default mongoose.models.Skill || mongoose.model("Skill", skillSchema);

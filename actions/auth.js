@@ -47,11 +47,11 @@ export async function registerAction(prevState, formData) {
 
     await createSession(user._id.toString());
   } catch (error) {
-    console.error("Registration failed:", error);
+    const duplicate = error.code === 11000 || error.message === "Email already taken";
 
     return {
       errors: {
-        form: "Could not create account",
+        form: duplicate ? "חשבון עם כתובת האימייל הזו כבר קיים" : "לא הצלחנו ליצור חשבון כרגע",
       },
       values,
     };
@@ -67,7 +67,7 @@ export async function loginAction(prevState, formData) {
 
   const password = String(formData.get("password") || "");
 
-  if (!email || !password) {
+  if (!email || email.length > 254 || !password || password.length > 1024) {
     return {
       error: "יש להזין אימייל וסיסמה",
     };
@@ -86,8 +86,7 @@ export async function loginAction(prevState, formData) {
     }
 
     await createSession(user._id.toString());
-  } catch (error) {
-    console.error("Login failed:", error);
+  } catch {
 
     return {
       error: "לא הצלחנו להתחבר כרגע",

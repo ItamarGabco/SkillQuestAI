@@ -19,6 +19,12 @@ export function ResumeSelectionProvider({ skills, children }) {
     );
   }
 
+  function toggleCategory(ids) {
+    setSelectedIds((current) => ids.every((id) => current.includes(id))
+      ? current.filter((id) => !ids.includes(id))
+      : [...new Set([...current, ...ids])]);
+  }
+
   function selectAll() {
     setSelectedIds(skills.map((skill) => skill.id));
   }
@@ -32,6 +38,7 @@ export function ResumeSelectionProvider({ skills, children }) {
       value={{
         selectedIds,
         toggleSkill,
+        toggleCategory,
         selectAll,
         clearSelection,
       }}
