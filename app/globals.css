@@ -45,19 +45,36 @@ body {
   }
 }
 
+.quest-progress {
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: #3f3f46;
+  color: #fb923c;
+}
+
+.quest-progress::-webkit-progress-bar { background: #3f3f46; }
+.quest-progress::-webkit-progress-value { background: #fb923c; }
+.quest-progress::-moz-progress-bar { background: #fb923c; }
+
+.resume-print-sheet { display: none; }
+
 @media print {
-  body { background: white; color: black; }
-  body[data-resume-print] * { visibility: hidden; }
-  body[data-resume-print="selection"] [data-resume-kind="selection"],
-  body[data-resume-print="selection"] [data-resume-kind="selection"] *,
-  body[data-resume-print="draft"] [data-resume-kind="draft"],
-  body[data-resume-print="draft"] [data-resume-kind="draft"] * { visibility: visible !important; }
-  .resume-print {
-    position: absolute;
-    inset: 0 auto auto 0; width: 100%;
-    display: block !important;
+  html, body {
+    min-height: 0;
+    background: white;
+    color: black;
     color-scheme: light;
+  }
+
+  body:has(> .resume-print-sheet) > :not(.resume-print-sheet) {
+    display: none !important;
+  }
+
+  .resume-print-sheet {
+    display: block;
     padding: 1.5rem;
   }
-  .resume-print li { break-inside: avoid; }
+
+  .resume-print-sheet li { break-inside: avoid; }
 }

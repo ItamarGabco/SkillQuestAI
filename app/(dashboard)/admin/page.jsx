@@ -31,7 +31,6 @@ export default async function AdminPage() {
   return (
     <div className="space-y-8">
       <header>
-        <p className="font-semibold text-orange-400">SKILLQUEST AI ADMIN</p>
 
         <h1 className="mt-2 text-3xl font-bold">ניהול מערכת</h1>
 

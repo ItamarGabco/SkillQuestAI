@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export default function ResumeOutput({ content, kind }) {
   const [message, setMessage] = useState("");
+  const preview = useRef(null);
 
   async function copy(formatted) {
     setMessage("");
@@ -24,16 +25,20 @@ export default function ResumeOutput({ content, kind }) {
   }
 
   function print() {
-    document.body.dataset.resumePrint = kind;
+    const sheet = preview.current.cloneNode(true);
+    sheet.className = "resume-print-sheet";
+    document.body.querySelector(":scope > .resume-print-sheet")?.remove();
+    document.body.appendChild(sheet);
+    window.addEventListener("afterprint", () => sheet.remove(), { once: true });
     window.print();
-    delete document.body.dataset.resumePrint;
   }
 
   return (
     <>
       <div
+        ref={preview}
         data-resume-kind={kind}
-        className="resume-print select-text rounded-xl bg-white p-5 text-slate-900"
+        className="select-text rounded-xl bg-white p-5 text-slate-900"
         dangerouslySetInnerHTML={{ __html: content.html }}
       />
       <div className="mt-4 flex flex-wrap gap-2">

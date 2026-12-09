@@ -10,4 +10,3 @@ aiRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.models.AiRequest ||
   mongoose.model("AiRequest", aiRequestSchema);
-

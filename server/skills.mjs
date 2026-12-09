@@ -80,7 +80,7 @@ router.patch("/:id", async (req, res) => {
     delete values.nameKey;
   }
 
-  const updated = await Skill.findOneAndUpdate(filter, { $set: values }, { new: true, runValidators: true });
+  const updated = await Skill.findOneAndUpdate(filter, { $set: values }, { returnDocument: 'after', runValidators: true });
   if (!updated) return res.status(409).json({ error: "הסקיל השתנה. רענן ונסה שוב." });
   res.json({ skill: updated });
 });

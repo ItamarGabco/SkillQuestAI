@@ -10,7 +10,7 @@ export default function QuestQuestion({ quiz, skill }) {
         <span>שאלה {number} מתוך {QUESTIONS_PER_QUIZ}</span>
         <span className="text-amber-300">{progress.xpEarned} XP</span>
       </div>
-      <progress aria-label="תשובות שנשמרו" className="mt-3 block h-2 w-full accent-orange-400" value={number - Number(!feedback)} max={QUESTIONS_PER_QUIZ} />
+      <progress aria-label="תשובות שנשמרו" className="quest-progress mt-3 block h-2 w-full" value={number - Number(!feedback)} max={QUESTIONS_PER_QUIZ} />
       <p className="mt-5 text-sm text-orange-300">{question.concept}</p>
       <h3 className="mt-1 text-xl font-bold">{question.question}</h3>
       <div className="mt-4 grid gap-2" role="group" aria-label="אפשרויות תשובה">

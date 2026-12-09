@@ -27,6 +27,7 @@ export default function LoginForm() {
         <input
           id="email"
           name="email"
+          autoComplete="email"
           type="email"
           placeholder="you@example.com"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-orange-500"
@@ -41,6 +42,7 @@ export default function LoginForm() {
         <input
           id="password"
           name="password"
+          autoComplete="current-password"
           type="password"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-orange-500"
         />

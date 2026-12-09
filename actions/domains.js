@@ -27,7 +27,7 @@ export async function saveDomainAction(input) {
     await PersonalDomain.init();
     const values = { name: cleanName, nameKey };
     const domain = id
-      ? await PersonalDomain.findOneAndUpdate({ _id: id, userId }, values, { new: true, runValidators: true })
+      ? await PersonalDomain.findOneAndUpdate({ _id: id, userId }, values, { returnDocument: 'after', runValidators: true })
       : await PersonalDomain.create({ userId, ...values });
     if (!domain) return { error: "התחום אינו זמין" };
     revalidatePath("/play");

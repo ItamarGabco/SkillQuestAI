@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { canCompleteQuest, checkQuestAnswer, publicQuestion, QUESTIONS_PER_QUIZ } from "../lib/questRules.js";
 import { getSkillProgress } from "../lib/skillProgress.js";
-import { isRepeatedQuestion, summarizeConcepts } from "../lib/adaptiveQuiz.js";
+import { distributeCorrectOptions, isRepeatedQuestion, summarizeConcepts } from "../lib/adaptiveQuiz.js";
 
 const question = {
   _id: "q-1",
@@ -72,4 +72,12 @@ test("adapts to repeated missed concepts and rejects near duplicate prompts", ()
   assert.deepEqual(result[0], { concept: "JavaScript", correct: 1, missed: 1 });
   assert.ok(isRepeatedQuestion("איך אפשר להגדיר ערך ברירת מחדל בפונקציה?", "איך אפשר להגדיר ערך ברירת מחדל בפונקציה?!"));
   assert.equal(isRepeatedQuestion("מה עושה מערך?", "באיזה מצב מתאים להשתמש בפונקציה?"), false);
+});
+
+test("a batch uses distinct correct positions without changing the correct answer", () => {
+  const input = Array(4).fill(question);
+  const batch = distributeCorrectOptions(input, () => 0);
+  assert.equal(new Set(batch.map((item) => item.correctIndex)).size, 4);
+  for (const item of batch) assert.equal(item.options[item.correctIndex], "C");
+  assert.equal(question.options[question.correctIndex], "C");
 });

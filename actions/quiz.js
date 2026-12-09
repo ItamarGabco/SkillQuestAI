@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import { getSessionUserId } from "@/lib/session";
 import { quizAgent } from "@/lib/quizAgent";
 import { runAI, withAiLock } from "@/lib/runAI";
-import { isRepeatedQuestion, summarizeConcepts, questionKey } from "@/lib/adaptiveQuiz";
+import { distributeCorrectOptions, isRepeatedQuestion, summarizeConcepts, questionKey } from "@/lib/adaptiveQuiz";
 import { BATCH_SIZES, publicQuestion } from "@/lib/questRules";
 import QuestAttempt from "@/models/QuestAttempt";
 
@@ -65,12 +65,13 @@ export async function generateQuizBatchAction(attemptId, offset) {
         questions.push({ ...question, _id: new mongoose.Types.ObjectId() });
       }
 
+      const batch = distributeCorrectOptions(questions);
       const updated = await QuestAttempt.updateOne(
         { ...filter, questions: { $size: offset } },
-        { $push: { questions: { $each: questions } } },
+        { $push: { questions: { $each: batch } } },
       );
       if (!updated.modifiedCount) return { error: "השאלון השתנה. אפשר לנסות שוב." };
-      return { questions: questions.map(publicQuestion) };
+      return { questions: batch.map(publicQuestion) };
     });
   } catch {
     return { error: "לא הצלחנו לטעון שאלות. אפשר לנסות שוב." };
