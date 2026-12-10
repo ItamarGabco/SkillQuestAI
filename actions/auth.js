@@ -10,6 +10,14 @@ import {
 import { createSession, destroySession } from "@/lib/session";
 import { validateRegistration } from "@/lib/validation";
 
+function logAuthFailure(operation, error) {
+  // Keep connection strings, tokens, and user input out of deployment logs.
+  const kind = /^[A-Za-z][A-Za-z0-9]+$/.test(error?.name ?? "") ? error.name : "Error";
+  const rawCode = String(error?.code ?? "");
+  const code = /^[A-Z0-9_]{1,48}$/.test(rawCode) ? rawCode : undefined;
+  console.error("SkillQuestAI authentication error", { operation, kind, code });
+}
+
 export async function registerAction(prevState, formData) {
   const name = String(formData.get("name") || "").trim();
   const email = String(formData.get("email") || "")
@@ -48,6 +56,7 @@ export async function registerAction(prevState, formData) {
     await createSession(user._id.toString());
   } catch (error) {
     const duplicate = error.code === 11000 || error.message === "Email already taken";
+    if (!duplicate) logAuthFailure("register", error);
 
     return {
       errors: {
@@ -86,8 +95,8 @@ export async function loginAction(prevState, formData) {
     }
 
     await createSession(user._id.toString());
-  } catch {
-
+  } catch (error) {
+    logAuthFailure("login", error);
     return {
       error: "לא הצלחנו להתחבר כרגע",
     };
