@@ -5,6 +5,7 @@ import connectDB from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
 import { studyAssistantAgent } from "@/lib/studyAssistantAgent";
 import { getMentorContext } from "@/lib/mentorContext";
+import { answerRecentQuizFactQuestion } from "@/lib/mentorQuizFacts";
 import { runAI, withAiLock } from "@/lib/runAI";
 import {
   assistantScope, clearAssistantSession, readAssistantMessages, saveAssistantTurn,
@@ -42,12 +43,17 @@ export async function askStudyAssistantAction(input) {
     return await withAiLock(userId, "chat:" + scope.scope, async () => {
       const history = await readAssistantMessages(scope);
       if (history.some((item) => item.requestId === requestId)) return { messages: history };
+      const learningContext = skillName ? undefined : await getMentorContext(userId);
+      const factAnswer = learningContext && answerRecentQuizFactQuestion(message, learningContext.recentVerifiedQuizzes);
+      if (factAnswer) {
+        return { messages: await saveAssistantTurn(scope, message, factAnswer, requestId) };
+      }
       const { output, error } = await runAI(studyAssistantAgent, userId, JSON.stringify({
         skill: skillName,
         concept,
         question,
         recentHistory: history.slice(-8).map(({ role, text }) => ({ role, text: text.slice(0, 800) })),
-        learningContext: skillName ? undefined : await getMentorContext(userId),
+        learningContext,
         message,
       }));
       if (error) return { error };
