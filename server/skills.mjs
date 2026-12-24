@@ -1,177 +1,104 @@
 import { Router } from "express";
 import mongoose from "mongoose";
-
 import Skill from "../models/Skill.js";
 import QuestAttempt from "../models/QuestAttempt.js";
+import { skillNameFilter } from "../lib/learningNames.js";
 import { requireAuth } from "./auth.mjs";
+import { parseSkill } from "./skillInput.mjs";
 
 const router = Router();
-
 router.use(requireAuth);
 
-function parseSkill(body, isUpdate = false) {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { error: "נתוני הסקיל אינם תקינים" };
+router.param("id", (req, res, next, id) => {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    res.status(400).json({ error: "מזהה סקיל לא תקין" });
+    return;
   }
+  next();
+});
 
-  const allowedFields = ["name", "category"];
-
-  if (Object.keys(body).some((key) => !allowedFields.includes(key))) {
-    return { error: "נשלחו שדות שאינם מותרים לעריכה" };
-  }
-
-  const values = {};
-
-  if (!isUpdate || Object.hasOwn(body, "name")) {
-    if (typeof body.name !== "string") {
-      return { error: "יש להזין שם סקיל" };
-    }
-
-    const name = body.name.trim();
-
-    if (!name || name.length > 80) {
-      return { error: "שם הסקיל חייב להכיל עד 80 תווים" };
-    }
-
-    values.name = name;
-  }
-
-  if (Object.hasOwn(body, "category")) {
-    if (typeof body.category !== "string") {
-      return { error: "הקטגוריה אינה תקינה" };
-    }
-
-    const category = body.category.trim();
-
-    if (!category || category.length > 50) {
-      return { error: "שם הקטגוריה חייב להכיל עד 50 תווים" };
-    }
-
-    values.category = category;
-  }
-
-  if (isUpdate && Object.keys(values).length === 0) {
-    return { error: "לא נשלחו שדות לעדכון" };
-  }
-
-  return { values };
+function scope(req) {
+  return { _id: req.params.id, userId: req.user.id };
 }
 
-function validId(req, res) {
-  if (mongoose.isValidObjectId(req.params.id)) {
-    return true;
-  }
-
-  res.status(400).json({ error: "מזהה סקיל לא תקין" });
-  return false;
+function missingSkill(res) {
+  return res.status(404).json({ error: "הסקיל לא נמצא" });
 }
 
-// READ — all skills
+function duplicateSkill(res) {
+  return res.status(409).json({ error: "סקיל בשם זה כבר קיים" });
+}
+
+function hasHistory(skill) {
+  return QuestAttempt.exists({
+    userId: skill.userId,
+    $or: [{ skillId: skill._id }, { skillName: skill.name }],
+  });
+}
+
 router.get("/", async (req, res) => {
-  const skills = await Skill.find({ userId: req.user.id })
-    .sort({ createdAt: -1 })
-    .lean();
-
+  const skills = await Skill.find({ userId: req.user.id }).sort({ createdAt: -1 }).lean();
   res.json({ skills });
 });
 
-// READ — one skill
 router.get("/:id", async (req, res) => {
-  if (!validId(req, res)) return;
-
-  const skill = await Skill.findOne({
-    _id: req.params.id,
-    userId: req.user.id,
-  }).lean();
-
-  if (!skill) {
-    return res.status(404).json({ error: "הסקיל לא נמצא" });
-  }
-
+  const skill = await Skill.findOne(scope(req)).lean();
+  if (!skill) return missingSkill(res);
   res.json({ skill });
 });
 
-// CREATE
 router.post("/", async (req, res) => {
   const { values, error } = parseSkill(req.body);
+  if (error) return res.status(400).json({ error });
 
-  if (error) {
-    return res.status(400).json({ error });
-  }
-
-  const skill = await Skill.create({
-    userId: req.user.id,
-    category: "כללי",
-    ...values,
-  });
-
+  const userId = req.user.id;
+  if (await Skill.exists({ userId, ...skillNameFilter(values.name) })) return duplicateSkill(res);
+  const skill = await Skill.create({ userId, category: "כללי", ...values });
   res.status(201).json({ skill });
 });
 
-// UPDATE
 router.patch("/:id", async (req, res) => {
-  if (!validId(req, res)) return;
-
   const { values, error } = parseSkill(req.body, true);
+  if (error) return res.status(400).json({ error });
 
-  if (error) {
-    return res.status(400).json({ error });
-  }
-
-  const current = await Skill.findOne({
-    _id: req.params.id,
-    userId: req.user.id,
-  });
-
-  if (!current) {
-    return res.status(404).json({ error: "הסקיל לא נמצא" });
-  }
+  const filter = scope(req);
+  const current = await Skill.findOne(filter).lean();
+  if (!current) return missingSkill(res);
 
   if (values.name && values.name !== current.name) {
-    const hasHistory = await QuestAttempt.exists({
-      userId: req.user.id,
-      skillName: current.name,
-    });
-
-    if (hasHistory) {
-      return res.status(409).json({
-        error: "לא ניתן לשנות שם סקיל עם היסטוריית תרגול",
-      });
+    if (await hasHistory(current)) {
+      return res.status(409).json({ error: "לא ניתן לשנות שם סקיל עם היסטוריית תרגול" });
     }
+    if (await Skill.exists({
+      userId: filter.userId, _id: { $ne: current._id }, ...skillNameFilter(values.name),
+    })) return duplicateSkill(res);
+    // Starting an attempt changes the count before it commits.
+    filter.totalQuests = current.totalQuests === undefined ? { $exists: false } : current.totalQuests;
+    filter.name = current.name;
+  } else {
+    delete values.name;
+    delete values.nameKey;
   }
 
-  current.set(values);
-  await current.save();
-
-  res.json({ skill: current });
+  const updated = await Skill.findOneAndUpdate(filter, { $set: values }, { returnDocument: 'after', runValidators: true });
+  if (!updated) return res.status(409).json({ error: "הסקיל השתנה. רענן ונסה שוב." });
+  res.json({ skill: updated });
 });
 
-// DELETE
 router.delete("/:id", async (req, res) => {
-  if (!validId(req, res)) return;
-
-  const skill = await Skill.findOne({
-    _id: req.params.id,
-    userId: req.user.id,
-  });
-
-  if (!skill) {
-    return res.status(404).json({ error: "הסקיל לא נמצא" });
+  const filter = scope(req);
+  const skill = await Skill.findOne(filter).lean();
+  if (!skill) return missingSkill(res);
+  if (await hasHistory(skill)) {
+    return res.status(409).json({ error: "לא ניתן למחוק סקיל עם היסטוריית תרגול" });
   }
 
-  const hasHistory = await QuestAttempt.exists({
-    userId: req.user.id,
-    skillName: skill.name,
+  const removed = await Skill.deleteOne({
+    ...filter,
+    totalQuests: skill.totalQuests === undefined ? { $exists: false } : skill.totalQuests,
+    name: skill.name,
   });
-
-  if (hasHistory) {
-    return res.status(409).json({
-      error: "לא ניתן למחוק סקיל עם היסטוריית תרגול כרגע",
-    });
-  }
-
-  await skill.deleteOne();
-
+  if (!removed.deletedCount) return res.status(409).json({ error: "הסקיל השתנה. רענן ונסה שוב." });
   res.status(204).end();
 });
 

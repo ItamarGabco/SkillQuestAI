@@ -1,284 +1,116 @@
 "use server";
 
 import mongoose from "mongoose";
-
+import { revalidatePath } from "next/cache";
 import connectDB from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
+import { createQuestAttempt } from "@/lib/startQuest";
+import { canCompleteQuest, checkQuestAnswer, COMPLETION_XP } from "@/lib/questRules";
 import QuestAttempt from "@/models/QuestAttempt";
 import Skill from "@/models/Skill";
-import { revalidatePath } from "next/cache";
-import { getSkillProgress } from "@/lib/skillProgress";
 
-const ALLOWED_DIFFICULTIES = ["beginner", "intermediate", "advanced"];
-
-export async function startQuestAttemptAction({
-  skillName,
-  difficulty,
-  category = "כללי",
-}) {
+export async function startQuestAttemptAction(input) {
   const userId = await getSessionUserId();
+  if (!userId) return { error: "יש להתחבר כדי להתחיל שאלון" };
 
-  if (!userId) {
-    return {
-      error: "יש להתחבר כדי להתחיל Quest",
-    };
+  try {
+    await connectDB();
+    return await createQuestAttempt(userId, input);
+  } catch {
+    return { error: "לא הצלחנו להתחיל את השאלון. אפשר לנסות שוב." };
   }
-
-  const cleanSkillName = String(skillName || "").trim();
-
-  const cleanCategory = String(category || "כללי").trim();
-
-  if (!cleanSkillName) {
-    return {
-      error: "לא נבחר Skill",
-    };
-  }
-
-  const cleanDifficulty = ALLOWED_DIFFICULTIES.includes(difficulty)
-    ? difficulty
-    : "beginner";
-
-  await connectDB();
-
-  const existingSkill = await Skill.findOne({
-    userId,
-    name: cleanSkillName,
-  }).lean();
-
-  if (cleanDifficulty !== "beginner") {
-    if (!existingSkill) {
-      return {
-        error: "יש להתחיל ברמת מתחילים",
-      };
-    }
-
-    const attempts = await QuestAttempt.find({
-      userId,
-      skillName: cleanSkillName,
-      status: "completed",
-    })
-      .select("difficulty status correctAnswers totalAnswers")
-      .lean();
-
-    const progress = getSkillProgress(existingSkill, attempts);
-
-    if (!progress.difficulties[cleanDifficulty].unlocked) {
-      return {
-        error: "רמת הקושי עדיין נעולה. השלם קודם את האתגרים הנדרשים.",
-      };
-    }
-  }
-
-  const skill = await Skill.findOneAndUpdate(
-    {
-      userId,
-      name: cleanSkillName,
-    },
-    {
-      $setOnInsert: {
-        userId,
-        name: cleanSkillName,
-        category: cleanCategory,
-        firstPracticedAt: new Date(),
-      },
-
-      $inc: {
-        totalQuests: 1,
-      },
-
-      $set: {
-        lastPracticedAt: new Date(),
-      },
-    },
-    {
-      upsert: true,
-      new: true,
-      setDefaultsOnInsert: true,
-    },
-  );
-
-  const attempt = await QuestAttempt.create({
-    userId,
-    skillName: cleanSkillName,
-    difficulty: cleanDifficulty,
-    status: "in_progress",
-  });
-
-  return {
-    attemptId: attempt._id.toString(),
-    skillId: skill._id.toString(),
-  };
 }
 
-export async function recordQuestAnswerAction({
-  attemptId,
-  question,
-  concept,
-  correct,
-}) {
+async function updateQuest(attemptId, update) {
   const userId = await getSessionUserId();
+  if (!userId) return { error: "יש להתחבר" };
+  if (!mongoose.isObjectIdOrHexString(attemptId)) return { error: "מזהה שאלון לא תקין" };
 
-  if (!userId) {
-    return {
-      error: "יש להתחבר",
-    };
+  try {
+    const db = await connectDB();
+    return await db.connection.transaction(async (session) => {
+      const attempt = await QuestAttempt.findOne({ _id: attemptId, userId, verified: true })
+        .select("+questions").session(session);
+      if (!attempt) return { error: "השאלון אינו זמין" };
+      return update(attempt, session);
+    });
+  } catch {
+    return { error: "השמירה נכשלה. אפשר לנסות שוב." };
   }
+}
 
-  if (!mongoose.isValidObjectId(attemptId)) {
-    return {
-      error: "Quest לא תקין",
-    };
-  }
+async function saveProgress(attempt, counts, session) {
+  await attempt.save({ session });
 
-  const cleanQuestion = String(question || "").trim();
-
-  const cleanConcept = String(concept || "").trim();
-
-  if (!cleanQuestion || !cleanConcept) {
-    return {
-      error: "נתוני השאלה אינם תקינים",
-    };
-  }
-
-  await connectDB();
-
-  const attempt = await QuestAttempt.findOne({
-    _id: attemptId,
-    userId,
-  });
-
-  if (!attempt) {
-    return {
-      error: "Quest לא נמצא",
-    };
-  }
-
-  if (attempt.status !== "in_progress") {
-    return {
-      error: "ה-Quest כבר הסתיים",
-    };
-  }
-
-  const isCorrect = correct === true;
-
-  const answerXp = isCorrect ? 10 : 2;
-
-  attempt.answers.push({
-    question: cleanQuestion,
-    concept: cleanConcept,
-    correct: isCorrect,
-  });
-
-  attempt.totalAnswers += 1;
-
-  if (isCorrect) {
-    attempt.correctAnswers += 1;
-  }
-
-  attempt.xpEarned += answerXp;
-
-  await attempt.save();
-
-  await Skill.updateOne(
-    {
-      userId,
-      name: attempt.skillName,
-    },
-    {
-      $inc: {
-        xp: answerXp,
-        totalAnswers: 1,
-        correctAnswers: isCorrect ? 1 : 0,
-      },
-
-      $set: {
-        lastPracticedAt: new Date(),
-      },
-    },
+  const result = await Skill.updateOne(
+    { _id: attempt.skillId, userId: attempt.userId },
+    { $inc: counts, $set: { lastPracticedAt: new Date() } },
+    { session },
   );
+  if (result.matchedCount !== 1) throw new Error("Missing quest skill");
+}
 
-  return {
-    success: true,
-    xpEarned: answerXp,
-  };
+export async function recordQuestAnswerAction(input) {
+  const { attemptId, questionId, choice } = input ?? {};
+  return updateQuest(attemptId, async (attempt, session) => {
+    const answer = checkQuestAnswer(attempt, questionId, choice);
+    if (answer.error) return answer;
+
+    if (!answer.alreadySaved) {
+      const answerXp = answer.correct ? 10 : 2;
+      attempt.answers.push({
+        questionId: answer.question._id,
+        question: answer.question.question,
+        concept: answer.question.concept,
+        choice: answer.choice,
+        correct: answer.correct,
+      });
+      attempt.totalAnswers += 1;
+      attempt.correctAnswers += Number(answer.correct);
+      attempt.xpEarned += answerXp;
+
+      await saveProgress(attempt, {
+        totalAnswers: 1,
+        correctAnswers: Number(answer.correct),
+        xp: answerXp,
+      }, session);
+    }
+
+    return {
+      choice: answer.choice,
+      correct: answer.correct,
+      correctIndex: answer.question.correctIndex,
+      explanation: answer.question.explanation,
+      xpEarned: attempt.xpEarned,
+      correctAnswers: attempt.correctAnswers,
+    };
+  });
 }
 
 export async function completeQuestAttemptAction(attemptId) {
-  const userId = await getSessionUserId();
+  const result = await updateQuest(attemptId, async (attempt, session) => {
+    if (!canCompleteQuest(attempt)) {
+      return { error: "יש לשמור תשובות לכל 10 השאלות לפני הסיום" };
+    }
 
-  if (!userId) {
-    return {
-      error: "יש להתחבר",
-    };
-  }
+    if (attempt.status !== "completed") {
+      attempt.status = "completed";
+      attempt.completedAt = new Date();
+      attempt.scorePercent = attempt.correctAnswers * 10;
+      attempt.xpEarned += COMPLETION_XP;
+      await saveProgress(attempt, { xp: COMPLETION_XP, completedQuests: 1 }, session);
+    }
 
-  if (!mongoose.isValidObjectId(attemptId)) {
-    return {
-      error: "Quest לא תקין",
-    };
-  }
-
-  await connectDB();
-
-  const attempt = await QuestAttempt.findOne({
-    _id: attemptId,
-    userId,
-  });
-
-  if (!attempt) {
-    return {
-      error: "Quest לא נמצא",
-    };
-  }
-
-  if (attempt.status === "completed") {
     return {
       success: true,
       scorePercent: attempt.scorePercent,
+      correctAnswers: attempt.correctAnswers,
       xpEarned: attempt.xpEarned,
     };
+  });
+
+  if (result.success) {
+    for (const path of ["/", "/skills", "/journey", "/resume"]) revalidatePath(path);
   }
-
-  if (attempt.totalAnswers === 0) {
-    return {
-      error: "אין תשובות לשמירה",
-    };
-  }
-
-  const scorePercent = Math.round(
-    (attempt.correctAnswers / attempt.totalAnswers) * 100,
-  );
-
-  const completionBonus = 10;
-
-  attempt.status = "completed";
-  attempt.scorePercent = scorePercent;
-  attempt.completedAt = new Date();
-  attempt.xpEarned += completionBonus;
-
-  await attempt.save();
-
-  await Skill.updateOne(
-    {
-      userId,
-      name: attempt.skillName,
-    },
-    {
-      $inc: {
-        xp: completionBonus,
-        completedQuests: 1,
-      },
-
-      $set: {
-        lastPracticedAt: new Date(),
-      },
-    },
-  );
-  revalidatePath("/skills");
-
-  return {
-    success: true,
-    scorePercent,
-    xpEarned: attempt.xpEarned,
-  };
+  return result;
 }

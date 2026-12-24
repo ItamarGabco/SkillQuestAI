@@ -20,12 +20,11 @@ export default async function ManageSkillsPage() {
       </Link>
 
       <header className="mb-8 mt-6">
-        <p className="font-bold text-orange-400">SKILL MANAGER</p>
 
         <h1 className="mt-2 text-3xl font-bold">ניהול מיומנויות</h1>
 
         <p className="mt-3 text-zinc-400">
-          הוספה, עריכה ומחיקה באמצעות Express REST API.
+          הוסף סקיל, עדכן את התחום שלו או הסר סקיל שטרם תורגל.
         </p>
       </header>
 

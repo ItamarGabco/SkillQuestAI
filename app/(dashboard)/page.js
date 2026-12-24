@@ -1,115 +1,56 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import connectDB from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
-import Skill from "@/models/Skill";
+import { getLearningData } from "@/lib/learningData";
+import RecentSkills from "@/components/play/RecentSkills";
 
 export default async function HomePage() {
   const userId = await getSessionUserId();
+  if (!userId) redirect("/login");
 
-  if (!userId) {
-    redirect("/login");
-  }
-
-  await connectDB();
-
-  const [totalSkills, recentSkill] = await Promise.all([
-    Skill.countDocuments({ userId }),
-    Skill.findOne({ userId })
-      .sort({ lastPracticedAt: -1, createdAt: -1 })
-      .select("name category xp")
-      .lean(),
-  ]);
+  const { name, xp, skills, attempts } = await getLearningData(userId);
+  const recent = skills.filter((skill) => skill.lastPracticedAt).slice(0, 3);
+  const current = recent[0];
+  const level = Math.floor(xp / 100) + 1;
 
   return (
-    <>
-      <div className="mx-auto max-w-5xl">
-        <header className="rounded-3xl border border-orange-500/20 bg-gradient-to-bl from-orange-500/20 via-zinc-900 to-zinc-950 p-7 sm:p-10">
-          <p className="font-bold tracking-wider text-orange-400">
-            SKILLQUEST AI
-          </p>
+    <div className="mx-auto max-w-5xl">
+      <header className="rounded-3xl border border-orange-400/20 bg-gradient-to-bl from-orange-950/80 via-zinc-900 to-zinc-950 p-6 sm:p-10">
+        <p className="font-semibold text-orange-300">{name ? "שלום, " + name : "שלום!"}</p>
+        <h1 className="mt-3 text-3xl font-bold sm:text-5xl">
+          {current ? "מוכנים לאתגר הבא?" : "מסע הלמידה שלך מתחיל כאן"}
+        </h1>
+        <p className="mt-4 max-w-xl text-zinc-200">
+          {current
+            ? "כדאי להמשיך עם " + current.name + " ולחזק את הידע שכבר התחלת לבנות."
+            : "בחר תחום שמסקרן אותך והתחל אתגר קצר של 10 שאלות עם משוב אישי."}
+        </p>
+        <Link href={current ? "/skills/" + current.id : "/play"} className="primary-button mt-6">
+          {current ? "המשך לתרגול" : "מצא את האתגר הראשון שלי"}
+        </Link>
 
-          <h1 className="mt-4 text-3xl font-bold sm:text-5xl">
-            המסע שלך מתחיל כאן ⚡
-          </h1>
+        <div className="mt-7 max-w-md">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+            <span>רמת משחק {level}</span>
+            <span className="text-amber-300">{xp} XP</span>
+          </div>
+          <progress className="mt-2 h-2 w-full accent-orange-400" aria-label="התקדמות לרמת המשחק הבאה" value={xp % 100} max={100} />
+          <p className="mt-1 text-sm text-zinc-300">{100 - (xp % 100)} נקודות לרמת המשחק הבאה</p>
+        </div>
+      </header>
 
-          <p className="mt-4 max-w-xl text-lg text-zinc-300">
-            גלה יכולות חדשות, התמודד עם אתגרים וצבור ניסיון בכל פעם שאתה משחק.
-          </p>
-
-          <Link
-            href="/play"
-            className="mt-7 inline-flex min-h-14 cursor-pointer items-center justify-center rounded-xl bg-orange-500 px-7 py-4 text-lg font-bold text-black transition hover:bg-orange-400"
-          >
-            ⚔️ התחל לשחק
-          </Link>
-        </header>
-
-        <section className="mt-8 grid gap-4 sm:grid-cols-2">
-          <Link
-            href="/play"
-            className="flex min-h-44 cursor-pointer flex-col justify-between rounded-2xl border border-white/10 bg-zinc-900 p-6 transition hover:border-orange-500/50 hover:bg-zinc-800"
-          >
-            <span className="text-4xl">🎮</span>
-
-            <div>
-              <h2 className="text-2xl font-bold">שחק ולמד</h2>
-              <p className="mt-2 text-zinc-400">בחר תחום וצא לאתגר חדש</p>
-            </div>
-          </Link>
-
-          <Link
-            href="/skills"
-            className="flex min-h-44 cursor-pointer flex-col justify-between rounded-2xl border border-white/10 bg-zinc-900 p-6 transition hover:border-orange-500/50 hover:bg-zinc-800"
-          >
-            <span className="text-4xl">🏆</span>
-
-            <div>
-              <h2 className="text-2xl font-bold">הסקילס שלי</h2>
-              <p className="mt-2 text-zinc-400">{totalSkills} סקילס במסע שלך</p>
-            </div>
-          </Link>
-        </section>
-
-        <section className="mt-8 rounded-2xl border border-white/10 bg-zinc-900 p-6">
-          <h2 className="text-2xl font-bold">🔥 ממשיכים מהנקודה האחרונה</h2>
-
-          {recentSkill ? (
-            <Link
-              href={`/skills/${recentSkill._id.toString()}`}
-              className="mt-5 flex min-h-24 cursor-pointer items-center justify-between gap-4 rounded-xl bg-zinc-800 p-5 transition hover:bg-zinc-700"
-            >
-              <div>
-                <p className="text-sm text-orange-400">
-                  {recentSkill.category}
-                </p>
-
-                <h3 className="mt-2 text-xl font-bold">{recentSkill.name}</h3>
-
-                <p className="mt-1 text-sm text-zinc-400">
-                  ⚡ {recentSkill.xp ?? 0} XP
-                </p>
-              </div>
-
-              <span className="font-bold text-orange-400">המשך ←</span>
-            </Link>
-          ) : (
-            <div className="mt-5">
-              <p className="text-zinc-400">
-                עדיין לא התחלת ללמוד סקיל. האתגר הראשון מחכה לך!
-              </p>
-
-              <Link
-                href="/play"
-                className="mt-4 inline-block font-bold text-orange-400"
-              >
-                בחר את התחום הראשון שלך ←
-              </Link>
-            </div>
-          )}
-        </section>
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <Link href="/journey" className="rounded-2xl border border-white/10 bg-zinc-900 p-5 hover:border-orange-300/40">
+          <h2 className="text-xl font-bold">🧭 המסע שלי</h2>
+          <p className="mt-2 text-zinc-300">{attempts.length > 0 ? attempts.length + " שאלונים מלאים במסע שלך" : "ההיסטוריה שלך תופיע אחרי השאלון הראשון"}</p>
+        </Link>
+        <Link href="/skills" className="rounded-2xl border border-white/10 bg-zinc-900 p-5 hover:border-orange-300/40">
+          <h2 className="text-xl font-bold">🏆 הסקילס שלי</h2>
+          <p className="mt-2 text-zinc-300">{skills.length > 0 ? skills.length + " סקילס ברשימה שלך" : "בנה את אוסף הסקילס שלך בקצב שלך"}</p>
+        </Link>
       </div>
-    </>
+      {recent.length > 0 && <div className="mt-8"><RecentSkills skills={recent} /></div>}
+    </div>
   );
 }

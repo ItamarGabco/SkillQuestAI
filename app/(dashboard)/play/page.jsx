@@ -8,6 +8,7 @@ import { getSessionUserId } from "@/lib/session";
 import { getSkillProgress } from "@/lib/skillProgress";
 import Skill from "@/models/Skill";
 import QuestAttempt from "@/models/QuestAttempt";
+import PersonalDomain from "@/models/PersonalDomain";
 
 export default async function PlayPage({ searchParams }) {
   const userId = await getSessionUserId();
@@ -61,6 +62,8 @@ export default async function PlayPage({ searchParams }) {
     };
   }
 
+  const personalDomains = (await PersonalDomain.find({ userId }).sort({ createdAt: 1 }).lean())
+    .map((domain) => ({ id: String(domain._id), name: domain.name }));
   let recentSkills = [];
 
   if (!skillId) {
@@ -86,7 +89,7 @@ export default async function PlayPage({ searchParams }) {
         </Link>
 
         <header className="mt-8">
-          <p className="font-semibold text-orange-500">SKILLQUEST AI</p>
+
 
           <h1 className="mt-2 text-4xl font-bold">⚔️ זירת המשחק</h1>
 
@@ -99,10 +102,11 @@ export default async function PlayPage({ searchParams }) {
 
         <div className="mt-8">
           <SkillCategoryPicker
-            key={initialSkill?.id ?? initialCategoryId ?? "all"}
+            key={initialSkill ? initialSkill.id + ":" + initialSkill.difficulty : initialCategoryId ?? "all"}
             initialSkill={initialSkill}
             initialCategoryId={initialSkill ? null : initialCategoryId}
             recentSkills={recentSkills}
+            personalDomains={personalDomains}
           />
         </div>
       </div>

@@ -14,7 +14,7 @@ try {
   const user = await User.findOneAndUpdate(
     { email },
     { $set: { role: "admin" } },
-    { new: true },
+    { returnDocument: 'after' },
   ).select("email role");
 
   if (!user) {

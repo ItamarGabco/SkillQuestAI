@@ -5,6 +5,7 @@ import { isValidObjectId } from "mongoose";
 import connectDB from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
 import { getSkillProgress } from "@/lib/skillProgress";
+import { getResumeKnowledgeLevel } from "@/lib/resumeExport";
 import Skill from "@/models/Skill";
 import QuestAttempt from "@/models/QuestAttempt";
 
@@ -43,7 +44,7 @@ export default async function SkillDetailsPage({ params }) {
     skillName: skill.name,
     status: "completed",
   })
-    .select("difficulty status correctAnswers totalAnswers")
+    .select("difficulty status correctAnswers totalAnswers verified")
     .lean();
 
   const progress = getSkillProgress(skill, attempts);
@@ -58,7 +59,7 @@ export default async function SkillDetailsPage({ params }) {
         <header className="mt-8">
           <p className="text-orange-400">{skill.category}</p>
           <h1 className="mt-2 text-4xl font-bold">{skill.name}</h1>
-          <p className="mt-2 text-zinc-400">רמה {progress.level}</p>
+          <p className="mt-2 text-zinc-400">רמת משחק {progress.level} · {getResumeKnowledgeLevel(attempts) ?? "הידע עדיין בתהליך הערכה"}</p>
         </header>
 
         <section className="mt-8 grid grid-cols-2 gap-3">

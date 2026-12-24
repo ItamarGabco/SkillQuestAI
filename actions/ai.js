@@ -1,118 +1,59 @@
 "use server";
 
-import { run } from "@openai/agents";
-
-import connectDB from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
 import { skillRecommendationAgent } from "@/lib/skillRecommendationAgent";
+import { cleanLearningName, learningNameKey } from "@/lib/learningNames";
+import { runAI, withAiLock } from "@/lib/runAI";
 import Skill from "@/models/Skill";
-
-function calculateProficiency(skill) {
-  if (skill.totalAnswers === 0) {
-    return null;
-  }
-
-  return Math.round((skill.correctAnswers / skill.totalAnswers) * 100);
-}
-
-function calculateLevel(xp) {
-  return Math.floor(xp / 100) + 1;
-}
-
-function normalizeSkillName(name) {
-  return name.trim().toLowerCase();
-}
 
 export async function getSkillRecommendationsAction(topic) {
   const userId = await getSessionUserId();
-
-  if (!userId) {
-    return {
-      error: "יש להתחבר כדי לקבל המלצות",
-      skills: [],
-    };
-  }
-
-  const cleanTopic = String(topic || "").trim();
-
-  if (!cleanTopic) {
-    return {
-      error: "יש לבחור או להזין תחום",
-      skills: [],
-    };
-  }
-
-  if (cleanTopic.length > 80) {
-    return {
-      error: "שם התחום ארוך מדי",
-      skills: [],
-    };
-  }
-
-  await connectDB();
-
-  const existingSkills = await Skill.find({ userId })
-    .select("name xp correctAnswers totalAnswers -_id")
-    .lean();
-
-  const userSkillContext = existingSkills.map((skill) => ({
-    name: skill.name,
-
-    proficiency: calculateProficiency(skill),
-
-    level: calculateLevel(skill.xp),
-
-    totalAnswers: skill.totalAnswers,
-  }));
+  if (!userId) return { error: "יש להתחבר כדי לקבל המלצות" };
+  const domain = cleanLearningName(topic, 50);
+  if (!domain) return { error: "יש להזין תחום באורך של עד 50 תווים" };
 
   try {
-    const result = await run(
-      skillRecommendationAgent,
-      `
-Selected topic:
-${cleanTopic}
+    const domainKey = learningNameKey(domain);
+    return await withAiLock(userId, "recommendation:" + domainKey, async () => {
+      const existing = await Skill.find({ userId })
+        .sort({ lastPracticedAt: -1 }).limit(50)
+        .select("name category xp correctAnswers totalAnswers").lean();
+      const context = existing.filter((skill) => learningNameKey(skill.category || "כללי") === domainKey)
+        .slice(0, 12).map((skill) => ({
+          name: skill.name,
+          proficiency: skill.totalAnswers ? Math.round(100 * skill.correctAnswers / skill.totalAnswers) : null,
+        }));
 
-User's current skills:
-${JSON.stringify(userSkillContext, null, 2)}
-      `,
-    );
+      const { output, error } = await runAI(skillRecommendationAgent, userId, JSON.stringify({
+        domain, existingSkillsInDomain: context,
+      }));
+      if (error) return { error };
 
-    if (!result.finalOutput) {
-      return {
-        error: "לא התקבלו המלצות מה-AI",
-        skills: [],
-      };
-    }
-
-    const existingSkillsMap = new Map(
-      userSkillContext.map((skill) => [normalizeSkillName(skill.name), skill]),
-    );
-
-    const recommendations = result.finalOutput.skills.map((recommendation) => {
-      const existingSkill = existingSkillsMap.get(
-        normalizeSkillName(recommendation.name),
-      );
-
-      return {
-        ...recommendation,
-
-        isExisting: Boolean(existingSkill),
-
-        proficiency: existingSkill?.proficiency ?? null,
-
-        level: existingSkill?.level ?? null,
-      };
+      const byName = new Map(existing.map((skill) => [learningNameKey(skill.name), skill]));
+      const seen = new Set();
+      const skills = [];
+      for (const recommendation of output.skills) {
+        const name = cleanLearningName(recommendation.name, 80);
+        if (!name) continue;
+        const key = learningNameKey(name);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const skill = byName.get(key);
+        if (skill && learningNameKey(skill.category || "כללי") !== domainKey) continue;
+        skills.push({
+          name: skill?.name ?? name,
+          id: skill ? String(skill._id) : undefined,
+          shortDescription: recommendation.shortDescription.slice(0, 240),
+          reason: recommendation.reason.slice(0, 240),
+          difficulty: "beginner",
+          isExisting: Boolean(skill),
+          proficiency: context.find((item) => learningNameKey(item.name) === key)?.proficiency ?? null,
+          level: skill ? Math.floor(skill.xp / 100) + 1 : null,
+        });
+      }
+      return { skills };
     });
-
-    return {
-      skills: recommendations,
-    };
-  } catch (error) {
-    console.error("Skill recommendation failed:", error);
-
-    return {
-      error: "לא הצלחנו לטעון המלצות כרגע",
-      skills: [],
-    };
+  } catch {
+    return { error: "לא הצלחנו לטעון המלצות כרגע" };
   }
 }

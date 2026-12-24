@@ -30,6 +30,7 @@ export default function RegisterForm() {
         <input
           id="name"
           name="name"
+          autoComplete="name"
           type="text"
           placeholder="Itamar"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-orange-500"
@@ -48,6 +49,7 @@ export default function RegisterForm() {
         <input
           id="email"
           name="email"
+          autoComplete="email"
           type="email"
           placeholder="itamar@example.com"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-orange-500"
@@ -66,6 +68,7 @@ export default function RegisterForm() {
         <input
           id="password"
           name="password"
+          autoComplete="new-password"
           type="password"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-orange-500"
         />
@@ -86,6 +89,7 @@ export default function RegisterForm() {
         <input
           id="confirmPassword"
           name="confirmPassword"
+          autoComplete="new-password"
           type="password"
           className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 outline-none focus:border-orange-500"
         />

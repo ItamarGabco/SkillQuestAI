@@ -1,398 +1,132 @@
 # SkillQuestAI
 
-SkillQuestAI is a gamified AI-powered learning application built with Next.js.
+SkillQuestAI היא אפליקציית למידה בעברית. היא עוזרת ללומדים לבחור תחום, לתרגל ידע באתגרים של עשר שאלות ולעקוב אחר ההתקדמות. אפשר להשתמש בה ללמידה עצמאית בתחומים כמו שפות, בישול, ספורט, עיצוב ותכנות.
 
-The application allows users to discover skills, complete AI-generated multiple-choice quests, receive immediate explanations, track their learning activity, and ask follow-up questions through an AI learning assistant with conversation memory.
+## מה אפשר לעשות
 
-## Features
+- לבחור עולם מובנה או לשמור תחום אישי ולבקש המלצות לסקילס.
+- לשחק שאלון מותאם לרמת הקושי ולהיסטוריית הלמידה. אחרי כל תשובה מופיעים משוב והסבר.
+- לצבור XP, לראות תוצאות ולקבל גישה לרמות קושי נוספות לפי ביצועים.
+- לעבור מ״הסקילס שלי״ ו״המסע שלי״ ישירות לתרגול נוסף.
+- לשאול את מנטור ה־AI על התקדמות, נקודות חוזק ומה כדאי ללמוד בהמשך.
+- לבחור מיומנויות שנבדקו, לערוך טיוטה לקורות חיים ולהעתיק או להדפיס אותה.
+- לנהל סקילס דרך REST API ולראות סקירה למנהלים אחרי בדיקת הרשאה בשרת.
 
-- User registration, login and logout
-- JWT authentication using HTTP-only cookies
-- Protected routes
-- MongoDB persistence with Mongoose
-- AI-powered skill recommendations
-- AI-generated multiple-choice quizzes
-- Adaptive quiz generation
-- Background question preloading for faster gameplay
-- Immediate correct / incorrect feedback
-- Short AI-generated explanations
-- Quest XP system
-- Quest attempt history
-- Automatic saving of learning activity
-- Contextual AI mini-chat after quiz questions
-- AI conversation memory
-- AI domain steering
-- Hebrew RTL interface
+## מבנה וטכנולוגיות
 
-## Tech Stack
+Next.js App Router, React ו־Tailwind מציגים את הממשק. Express מטפל ב־REST של סקילס ובסקירת מנהל. MongoDB עם Mongoose שומר את הנתונים, bcrypt מגבב סיסמאות ו־jose חותם ומאמת JWT. Gemini משמש את ארבעת הסוכנים דרך OpenAI Agents SDK, עם Zod לאימות פלט מובנה.
 
-- Next.js App Router
-- JavaScript
-- JSX
-- React
-- Tailwind CSS
-- MongoDB
-- Mongoose
-- bcrypt
-- jose
-- Zod
-- @openai/agents
-- Gemini through an OpenAI-compatible API
-
-## Project Structure
-
-```text
-app/
-actions/
-components/
-lib/
-models/
+```mermaid
+flowchart LR
+  Browser["דפדפן · React / RTL"]
+  Next["Next.js · עמודים ו־Server Actions"]
+  Express["Express · REST, CRUD, Admin"]
+  Mongo[("MongoDB · Mongoose")]
+  AI["Gemini · ספק AI"]
+  Browser -->|"Cookie עם JWT"| Next
+  Next -->|"Authorization: Bearer"| Express
+  Express --> Mongo
+  Next -->|"שאלונים, התקדמות, חשבונות ושיחות"| Mongo
+  Next -->|"הקשר לימודי מוגבל"| AI
 ```
 
-The project separates application routes, Server Actions, reusable React components, application logic, and database models.
-
-## Authentication
-
-Users can register, log in and log out.
-
-Passwords are hashed using `bcrypt`.
-
-After login, the application creates a JWT session and stores it inside an HTTP-only cookie.
-
-Protected pages verify the session before allowing access.
-
-Protected routes include:
-
-```text
-/skills
-/assistant
-```
-
-If an unauthenticated user attempts to access a protected route, the application redirects them to:
-
-```text
-/login
-```
-
-## Database
-
-The application uses MongoDB with Mongoose.
-
-### User
-
-Stores user account information.
-
-### Skill
-
-Stores skills that belong to the authenticated user.
-
-A Skill can contain information such as:
-
-- XP
-- answered questions
-- correct answers
-- practice activity
-- progress information
-
-Each Skill is associated with a `userId`.
-
-### QuestAttempt
-
-Stores an individual learning Quest.
-
-Quest attempts include information such as:
-
-- Skill name
-- Difficulty
-- Quest status
-- Questions answered
-- Concepts tested
-- Correct and incorrect answers
-- XP earned
-- Score
-- Start time
-- Completion time
-
-This allows learning activity to be associated with the authenticated user instead of relying only on temporary client state.
-
-## AI Skill Recommendations
-
-Users begin by selecting a learning category.
-
-SkillQuestAI sends the selected topic together with information about the user's existing skills to an AI agent.
-
-The agent recommends relevant assessable skills that can be practiced using objective multiple-choice questions.
-
-The recommendation system can suggest:
-
-- New skills
-- Existing skills that should be strengthened
-- Different difficulty levels
-
-The AI is instructed to return user-facing natural language in Hebrew.
-
-## AI Quest System
-
-After selecting a recommended skill, the user can start a Quest.
-
-A Quest contains 10 multiple-choice questions.
-
-Each question contains:
-
-- A specific concept
-- A question
-- Exactly four answer options
-- One correct answer
-- A short explanation
-
-Quiz output is validated using Zod.
-
-The application, rather than the AI agent, remains responsible for evaluating whether an answer is correct and for tracking XP and results.
-
-## Adaptive Question Generation
-
-Questions are generated in batches instead of generating every question individually.
-
-This improves the user experience by avoiding a long AI loading delay between every question.
-
-The application initially generates several questions and then preloads additional batches in the background while the user is answering the current questions.
-
-Previous Quest results are sent to the AI so later batches can adapt to the user's performance.
-
-The AI is instructed to:
-
-- Avoid duplicate questions
-- Avoid asking essentially identical questions with slightly different wording
-- Reinforce concepts when the user answers incorrectly
-- Prefer new concepts when the user demonstrates understanding
-- Remain within the requested overall difficulty level
-
-## Quest Feedback
-
-After selecting an answer, the user can check it.
-
-The interface then:
-
-- Locks the answer options
-- Shows whether the selected answer was correct
-- Highlights the correct answer
-- Displays a short explanation
-- Allows the user to continue to the next question
-
-The user also receives XP for learning activity.
-
-## AI Learning Assistant
-
-The project includes an AI learning assistant powered through `@openai/agents`.
-
-The assistant is available both contextually inside the Quiz experience and through the protected:
-
-```text
-/assistant
-```
-
-route.
-
-The assistant:
-
-- Answers questions about the learning topic
-- Explains concepts
-- Supports follow-up questions
-- Remembers previous messages in the current conversation
-- Uses previous turns when answering later questions
-- Redirects unrelated questions back to the learning context
-
-## Conversation Memory
-
-Conversation memory is implemented using an Agents SDK session.
-
-This allows a user to send multiple sequential messages while the assistant retains context from previous turns.
-
-Example memory test:
-
-1. Tell the assistant a specific detail.
-2. Ask another learning-related question.
-3. Ask the assistant to recall the detail from the first message.
-
-The assistant should remember the original detail during the session.
-
-## Domain Steering
-
-The learning assistant is instructed to stay focused on the current learning topic.
-
-If the user asks an unrelated question, the assistant should briefly redirect the conversation back to the relevant learning context instead of becoming a general-purpose chatbot.
-
-## Server Actions
-
-Server Actions are used for application operations such as:
-
-- Authentication
-- Skill recommendations
-- Quiz generation
-- Quest persistence
-- AI assistant messages
-
-Relevant Server Actions validate authentication before performing user-specific operations.
-
-AI assistant messages are trimmed and limited to a maximum of 1000 characters.
-
-Errors are handled and returned to the interface instead of exposing internal failures directly to the user.
-
-## Environment Variables
-
-Create a `.env.local` file in the project root.
-
-Required variables:
-
-```env
-MONGODB_URI=your_mongodb_connection_string
-AUTH_SECRET=your_auth_secret
-GEMINI_API_KEY=your_api_key
-```
-
-Do not commit `.env.local`.
-
-The repository includes an `.env.example` file containing only the environment variable names.
-
-## Installation
-
-Install the project dependencies:
-
-```bash
-npm install
-```
-
-Start the development server:
-
-```bash
-npm run dev
-```
-
-Then open:
-
-```text
-http://localhost:3000
-```
-
-## Production Validation
-
-The project has been successfully validated using:
-
-```bash
-npm run build
+| תיקייה | תפקיד |
+| --- | --- |
+| `app/` | נתיבים, עמודים, פריסה ומצבי טעינה ושגיאה |
+| `components/` | רכיבי React, כולל משחק, מסע, ניהול וייצוא |
+| `actions/` | פעולות שרת, בדיקת התחברות ואימות קלט |
+| `server/` | שרת Express, REST והרשאות |
+| `lib/` | לוגיקה עסקית, תקשורת, אימות וסוכני AI |
+| `models/` | מודלי Mongoose ואינדקסים |
+| `tests/` | בדיקות אוטומטיות עם Node.js |
+| `docs/` | מדריכי קוד, תרגול, מחוון וסטטוס |
+
+### מודלים
+
+| מודל | קשרים ותוכן |
+| --- | --- |
+| `User` | שם, אימייל ייחודי, גיבוב סיסמה ותפקיד `user` או `admin` |
+| `Skill` | שייך למשתמש. שם, תחום, XP ומוני התקדמות |
+| `QuestAttempt` | שייך למשתמש, ובשאלונים החדשים מקושר גם ל־`Skill` במזהה. שומר שאלות, תשובות, ניקוד ומצב |
+| `PersonalDomain` | תחום פרטי עם שם מנורמל ייחודי למשתמש |
+| `MentorChat` | היסטוריה אחרונה לפי משתמש והקשר שיחה כללי או סקיל |
+| `AiRequest` | מוני שימוש ונעילות זמניות עם מחיקה לפי TTL |
+
+שאלות נשלחות בתצוגה מצומצמת, ללא אינדקס תשובה או הסבר. פעולת המענה מקבלת בחירה ומזהה שאלה. השרת בודק את המענה ושומר אותו ואת ה־XP בטרנזקציה. שאלונים ישנים נשמרים בהיסטוריה ובהתקדמות המשחקית. הערכת ידע לייצוא מסתמכת על שאלונים מאומתים.
+
+### REST API
+
+| שיטה | נתיב | הרשאה ותוצאה |
+| --- | --- | --- |
+| GET | `/health` | בדיקת זמינות ציבורית |
+| GET | `/api/skills` | רשימת סקילס של המשתמש |
+| GET | `/api/skills/:id` | סקיל בודד בבעלות המשתמש |
+| POST | `/api/skills` | יצירה עם `name` ו־`category`, מחזיר 201 |
+| PATCH | `/api/skills/:id` | עדכון שם או תחום של סקיל בבעלות המשתמש |
+| DELETE | `/api/skills/:id` | מחיקת סקיל ללא היסטוריה, מחזיר 204 |
+| GET | `/api/admin/overview` | סקירה למנהל בלבד |
+
+Next.js בודק את ה־JWT מהעוגייה ושולח אותו ל־Express דרך בקשת שרת. Express מאמת את החתימה וטוען את תפקיד המשתמש ממסד הנתונים. שגיאות מוחזרות בקודים 400, 401, 403, 404, 409 ו־500 לפי התרחיש.
+
+### סוכני AI
+
+- **המלצות** מקבל תחום ותקציר סקילס מתאימים של המשתמש.
+- **שאלונים** מקבל רמת קושי, תתי־נושאים ותקציר שאלות קודמות. השאלות נשמרות בקבוצות 4+3+3.
+- **מנטור** מקבל עד שמונה הודעות קודמות בצירוף תקציר למידה מוגבל או הקשר לשאלת משחק.
+- **קורות חיים** ממיין את המיומנויות המאומתות לפי משרת יעד ובוחר סגנון ניסוח. הטקסט הראשוני מורכב משמות ומרמות שאוחזרו מהמסד.
+
+## הרצה מקומית
+
+השתמש ב־Node.js 22 או 24, ב־npm וב־MongoDB עם תמיכה בטרנזקציות, למשל Atlas או replica set מקומי. ל־AI נדרש מפתח Gemini בפרויקט שנשאר במסלול Free.
+
+1. הרץ `npm ci`.
+2. צור `.env.local` לפי `.env.example` והזן את הערכים הבאים.
+
+| משתנה | שימוש |
+| --- | --- |
+| `MONGODB_URI` | כתובת מסד ואישורי גישה של שרת בלבד. שני השרתים צריכים להשתמש באותו מסד |
+| `AUTH_SECRET` | סוד חתימה חזק וזהה בשני השרתים |
+| `GEMINI_API_KEY` | מפתח של Next.js בצד השרת |
+| `EXPRESS_API_URL` | כתובת Express, למשל `http://127.0.0.1:4001` |
+| `AI_DAILY_LIMIT` | רשות. מכסה יומית משותפת של הקריאות ל־AI, ברירת המחדל 60 |
+
+3. הרץ `npm run api` בטרמינל אחד ו־`npm run dev` בשני.
+4. פתח [localhost:3000](http://localhost:3000). כדאי לוודא קודם ש־[נתיב הבריאות של Express](http://localhost:4001/health) מגיב.
+5. להרצת Production מקומית השתמש ב־`npm run build` ואז `npm start`. בשרת Express השתמש ב־`npm run api:start` כאשר משתני הסביבה מוזנים על ידי השרת.
+
+לחשבון בדיקה מורשה אפשר להעניק תפקיד מנהל באמצעות `node --env-file=.env.local server/promoteAdmin.mjs <email>` אחרי הרשמה. השתמש במסד הבדיקה ובחשבון שהוקם לצורך הדמו והעבר את פרטי הגישה למרצה בערוץ פרטי.
+
+## בדיקות ומוכנות להגשה
+
+```sh
 npm run lint
-```
-
-Both commands complete successfully.
-
-## Application Flow
-
-```text
-Register / Login
-        ↓
-Choose learning category
-        ↓
-AI recommends relevant skills
-        ↓
-Choose a Quest
-        ↓
-Start Quest
-        ↓
-Answer 10 multiple-choice questions
-        ↓
-Receive immediate feedback and explanations
-        ↓
-Ask follow-up questions through the AI mini-chat
-        ↓
-Quest activity is saved for the authenticated user
-```
-
-## Manual Tests
-
-The following application flows were manually tested:
-
-### Authentication
-
-```text
-Register
-→ Login
-→ Access protected page
-→ Logout
-→ Attempt to open protected page
-→ Redirect to /login
-```
-
-### AI Conversation Memory
-
-Three sequential messages were sent to the assistant.
-
-The third message asked the assistant to recall information supplied in the first message.
-
-The assistant successfully remembered the earlier information.
-
-### AI Domain Steering
-
-An unrelated question was sent to the learning assistant.
-
-The assistant redirected the conversation back to the learning context.
-
-### Production Build
-
-```bash
+npm test
 npm run build
+npm audit
 ```
 
-Completed successfully.
+בדיקות היחידה מכסות אימות תשובות, סדר שאלות, החזרת בחירה קודמת, תנאי סיום, פתיחת רמות, נרמול שמות, ראיות לידע וייצוא. ראו את [תוצאות האימות](docs/QA_RESULTS.md), את [מעקב ההתקדמות](docs/PROGRESS.md) ואת דרישות ההגשה ב[מחוון](docs/SUBMISSION_CHECKLIST.md).
 
-### ESLint
+[מאגר GitHub](https://github.com/ItamarGabco/SkillQuestAI) · [בריאות Express ב־Render](https://skillquest-api-oey4.onrender.com/health) · [כתובת Vercel שנבדקה](https://skill-quest-ai-plum.vercel.app/login)
 
-```bash
-npm run lint
-```
+כתובת Render החזירה 200 בבדיקה ב־9 בדצמבר 2026. כתובת Vercel החזירה 404. הפריסה של ענף הפיתוח דורשת אישור, אימות משתני סביבה, בדיקות דמו והגדרת שני חשבונות בדיקה.
 
-Completed successfully.
+קישורי התיעוד של המסלולים החינמיים. ב־Vercel השתמש במסלול Hobby לפרויקט לימודי. ב־Render הגדר Web Service עם `npm ci` ו־`npm run api:start`, ובריאות ב־`/health`. השרת החינמי יכול להמתין בערך דקה בעת התעוררות. ב־Atlas בחר מסד Free עם גישה מתאימה לשני השרתים. בדוק לפני הדמו שפרויקט Gemini נשאר במסלול Free ושמכסתו מספיקה. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Render Free](https://render.com/docs/free) · [Atlas Free](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) · [Gemini Free](https://aistudio.google.com/docs/pricing#gemini-3-1-flash-lite)
 
-## Screenshots
+### צילומי מסך
 
-### Authentication
+צילומים מהבנייה המקומית עם נתוני בדיקה מבודדים ותשובות AI מדומות.
 
-![Authentication](./public/screenshots/01-auth.png)
+| משחק עם משוב | המסע שלי במובייל |
+| --- | --- |
+| ![שאלון עם משוב אחרי מענה](public/screenshots/game-verified.png) | ![התקדמות והיסטוריה במובייל](public/screenshots/journey-mobile.png) |
 
-### AI Skill Recommendations
+[מנטור AI עם היסטוריה](public/screenshots/mentor-history.png) · [תצוגת קורות חיים וטיוטה ערוכה](public/screenshots/resume-export.png)
 
-![AI Skill Recommendations](./public/screenshots/02-skill-recommendations.png)
+## מסמכי לימוד
 
-### Quest
-
-![Quest](./public/screenshots/03-quest.png)
-
-### Quiz Feedback and AI Mini Chat
-
-![Quiz Feedback and AI Mini Chat](./public/screenshots/04-feedback-mini-chat.jpg)
-
-### AI Conversation Memory
-
-![AI Conversation Memory](./public/screenshots/05-assistant-memory.jpg)
-
-### Quest Complete
-
-![Quest Complete](./public/screenshots/06-quest-complete.jpg)
-
-## Future Development
-
-Planned product improvements include:
-
-- Skill mastery objectives
-- Core mastery levels
-- Advanced learning tracks
-- Knowledge retention and review
-- Detailed learning journey analytics
-- CV-ready skill export
-- More detailed progress visualization
-- Persistent AI conversation history
-
-These features are part of the broader SkillQuestAI product direction but are not required for the current course submission.
-
-## Author
-
-Itamar Gabssi Cohen
+- [מבנה הקוד והזרימות](docs/PROJECT_GUIDE.md)
+- [מושגים עם הפניות לקוד](docs/CODE_CONCEPTS.md)
+- [מסלול תרגול](docs/LEARNING_PLAN.md)
+- [תסריט דמו ושאלות הגנה](docs/DEFENSE_PREPARATION.md)
+- [החלטות ושינויים](docs/CHANGELOG.md)
